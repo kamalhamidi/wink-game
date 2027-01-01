@@ -1,7 +1,20 @@
 import Foundation
 
+/// What the falling tiles show: the real game, or the tutorial.
+protocol LaneBoard {
+    var chart: Chart { get }
+    var states: [GameEngine.TileState] { get }
+    var nextIndex: Int { get }              // earliest tile still waiting
+    var isOver: Bool { get }
+    func songTime(at now: TimeInterval) -> TimeInterval
+}
+
+extension LaneBoard {
+    var nextTile: Tile? { nextIndex < chart.tiles.count ? chart.tiles[nextIndex] : nil }
+}
+
 /// Judges one round. It never reads a clock: every call passes the time in.
-struct GameEngine: Sendable {
+struct GameEngine: LaneBoard, Sendable {
     enum Phase: Equatable, Sendable { case ready, running, paused, finished, failed }
     enum Loss: Equatable, Sendable { case wrongLane, missed }
     enum TileState: Equatable, Sendable { case waiting, hit(Judgement), lost(Loss) }
@@ -41,7 +54,6 @@ struct GameEngine: Sendable {
     }
 
     var hits: Int { timingErrors.count }
-    var nextTile: Tile? { nextIndex < chart.tiles.count ? chart.tiles[nextIndex] : nil }
     var isOver: Bool { phase == .finished || phase == .failed }
 
     /// Song position at `now`, for drawing and for the metronome.

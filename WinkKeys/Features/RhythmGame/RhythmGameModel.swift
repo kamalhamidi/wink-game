@@ -48,6 +48,7 @@ final class RhythmGameModel: LaneDriver {
     private(set) var closedRight = 0.0
 
     @ObservationIgnored private(set) var engine: GameEngine
+    var board: any LaneBoard { engine }
     @ObservationIgnored private var detector: WinkDetector
     @ObservationIgnored private var faceMonitor: FaceLossMonitor?
     @ObservationIgnored private var sawFace = false
@@ -58,7 +59,7 @@ final class RhythmGameModel: LaneDriver {
     private(set) var readout = ""
     @ObservationIgnored private var sampleTimes: [TimeInterval] = []
     #endif
-    private let needsFace: Bool
+    let needsFace: Bool
     private let sound: any SoundPlaying
     private let haptics: Haptics?
 

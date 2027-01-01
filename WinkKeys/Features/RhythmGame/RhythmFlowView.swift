@@ -21,9 +21,14 @@ struct RhythmFlowView: View {
                     offersSettings: true, onTouch: switchToTouch, onExit: router.showMenu)
             case .calibrating(let model):
                 CalibrationView(model: model, onTouch: switchToTouch, onExit: router.showMenu) { camera }
+            case .learning(let model):
+                if let input = flow.input {
+                    TutorialView(
+                        model: model, input: input, onSkip: flow.finishLearning, onExit: router.showMenu) { camera }
+                }
             case .playing(let model):
                 if let input = flow.input {
-                    RhythmGameView(model: model, input: input, onExit: router.showMenu) { camera.clipShape(Circle()) }
+                    RhythmGameView(model: model, input: input, onExit: router.showMenu) { camera }
                 }
             case .results(let result):
                 ResultsView(

@@ -1,9 +1,12 @@
 import SpriteKit
 
-/// What the falling tiles need from a game.
+/// What the play screen needs from a game or from the tutorial.
 @MainActor
 protocol LaneDriver: AnyObject {
-    var engine: GameEngine { get }
+    var board: any LaneBoard { get }
+    var closedLeft: Double { get }
+    var closedRight: Double { get }
+    var nextLane: Side? { get }
     func tick(now: TimeInterval)
 }
 
@@ -14,8 +17,11 @@ final class LaneScene: SKScene {
     private static let hiddenTop: CGFloat = 20      // keeps the key's top edge off screen when it moves
 
     weak var driver: (any LaneDriver)?
+    /// Called once, when the keys are really on screen.
+    var onFirstFrame: (() -> Void)?
+    private var framesDrawn = 0
 
-    private let board = SKNode()
+    private let keyboard = SKNode()
     private var keys: [Side: SKNode] = [:]
     private var slotGlows: [Side: SKSpriteNode] = [:]
     private var tileNodes: [Int: SKSpriteNode] = [:]
@@ -33,7 +39,7 @@ final class LaneScene: SKScene {
         scaleMode = .resizeFill
         backgroundColor = Palette.ui(.deepRed)
         outline.zPosition = 5
-        addChild(board)
+        addChild(keyboard)
         addChild(outline)
     }
 
@@ -49,14 +55,22 @@ final class LaneScene: SKScene {
         guard let driver else { return }
         let now = CACurrentMediaTime()
         driver.tick(now: now)
-        draw(driver.engine, at: now)
+        draw(driver.board, at: now)
+    }
+
+    override func didFinishUpdate() {
+        guard let onFirstFrame, size.width > 1 else { return }
+        framesDrawn += 1
+        guard framesDrawn == 3 else { return }
+        self.onFirstFrame = nil
+        onFirstFrame()
     }
 
     private var hitLineY: CGFloat { size.height * (1 - Chart.hitLine) }
     private func laneX(_ lane: Side) -> CGFloat { size.width * (lane == .left ? 0.25 : 0.75) }
 
     private func layOut() {
-        board.removeAllChildren()
+        keyboard.removeAllChildren()
         tileNodes.values.forEach { $0.removeFromParent() }
         tileNodes = [:]
         drawn = [:]
@@ -93,7 +107,7 @@ final class LaneScene: SKScene {
             glow.position = slot.position
             glow.alpha = 0
             key.addChild(glow)
-            board.addChild(key)
+            keyboard.addChild(key)
             keys[side] = key
             slotGlows[side] = glow
         }
@@ -102,14 +116,14 @@ final class LaneScene: SKScene {
         let shadow = SKSpriteNode(texture: SKTexture(image: LaneArt.railShadow(size: shadowSize)), size: shadowSize)
         shadow.position = CGPoint(x: size.width / 2, y: size.height - shadowSize.height / 2)
         shadow.zPosition = 8
-        board.addChild(shadow)
+        keyboard.addChild(shadow)
     }
 
-    private func draw(_ engine: GameEngine, at now: TimeInterval) {
-        let songTime = engine.songTime(at: now)
+    private func draw(_ board: any LaneBoard, at now: TimeInterval) {
+        let songTime = board.songTime(at: now)
         outline.isHidden = true
         slotGlows.values.forEach { $0.alpha = 0 }
-        for tile in engine.chart.tiles {
+        for tile in board.chart.tiles {
             let progress = 1 - (tile.time - songTime) / tile.visibleLead     // 0 at the top, 1 on the line
             let y = size.height + spriteSize.height / 2
                 - CGFloat(progress) * (size.height + spriteSize.height / 2 - hitLineY)
@@ -117,7 +131,7 @@ final class LaneScene: SKScene {
                 tileNodes.removeValue(forKey: tile.id)?.removeFromParent()
                 continue
             }
-            let state = engine.states[tile.id]
+            let state = board.states[tile.id]
             let node = tileNodes[tile.id] ?? makeNode(for: tile)
             if drawn[tile.id] != state {
                 show(state, of: tile, on: node)
@@ -125,7 +139,7 @@ final class LaneScene: SKScene {
             }
             if case .hit = state { continue }       // a hit tile stays in its slot and fades
             node.position = CGPoint(x: laneX(tile.lane), y: y)
-            if tile.id == engine.nextIndex && !engine.isOver {
+            if tile.id == board.nextIndex && !board.isOver {
                 outline.isHidden = false
                 outline.position = node.position
                 // The slot warms up as the right moment comes and cools down after it.

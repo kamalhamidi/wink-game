@@ -20,7 +20,8 @@ after changing glasses, light or distance.
 | 1.4 | Raise your LEFT hand | It appears on the LEFT of the picture, like a mirror | |
 | 1.5 | Follow the three steps | Calibration succeeds. Note `base`, `peak` and `swapped` | |
 | 1.6 | Wink left, then right, in the game | The cartoon eye on the same side closes | |
-| 1.7 | Look at `fps` | About 60. Note your iPhone model | |
+| 1.7 | Look at `fps` (in the song, after the practice) | About 60. Note your iPhone model | |
+| 1.8 | Follow the practice before your first song | Each tile waits in the slot until you wink the right eye | |
 
 ## 2. Calibration failures
 

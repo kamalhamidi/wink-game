@@ -1,13 +1,14 @@
 import AVFoundation
 import Observation
 
-/// One visit to the Rhythm game: camera checks, calibration when needed, the round, the results.
+/// One visit to the Rhythm game: camera checks, calibration and practice when needed, the round, the results.
 @MainActor
 @Observable
 final class RhythmFlow {
     enum Stage {
         case starting, unsupported, cameraDenied
         case calibrating(CalibrationModel)
+        case learning(TutorialModel)
         case playing(RhythmGameModel)
         case results(RoundResult)
     }
@@ -51,7 +52,7 @@ final class RhythmFlow {
         self.input = input
 
         if usesTouch || router.calibration != nil {
-            play()
+            learnOrPlay()
         } else {
             await sound.prepare(notes: [])      // the calibration tick
             guard !Task.isCancelled else { return }
@@ -60,6 +61,7 @@ final class RhythmFlow {
         for await sample in samples {
             switch stage {
             case .calibrating(let model): model.receive(sample)
+            case .learning(let model): model.receive(sample)
             case .playing(let model): model.receive(sample)
             default: break
             }
@@ -80,15 +82,33 @@ final class RhythmFlow {
             },
             onDone: { [weak self] calibration in
                 self?.router.calibration = calibration
-                self?.play()
+                self?.learnOrPlay()
             })
         if case .calibrating(let old) = stage { old.stop() }
         stage = .calibrating(model)
         model.start()
     }
 
-    private func play() {
+    /// The first time, the song's opening tiles wait for the player. Touch and winking are learned apart.
+    private func learnOrPlay() {
         if case .calibrating(let model) = stage { model.stop() }
+        guard !(usesTouch ? router.saves.knowsTouch : router.saves.knowsWinking) else { play(); return }
+        let model = TutorialModel(
+            song: song, calibration: usesTouch ? nil : router.calibration, needsFace: !usesTouch,
+            delay: usesTouch ? router.touchDelay : router.cameraDelay, sound: sound, haptics: router.haptics,
+            onDone: { [weak self] in self?.finishLearning() })
+        stage = .learning(model)
+        Task { await model.load() }
+    }
+
+    /// Also called by the Skip button: nobody has to practise twice.
+    func finishLearning() {
+        guard case .learning = stage else { return }
+        if usesTouch { router.saves.knowsTouch = true } else { router.saves.knowsWinking = true }
+        play()
+    }
+
+    private func play() {
         let model = RhythmGameModel(
             song: song, level: level, calibration: usesTouch ? nil : router.calibration, needsFace: !usesTouch,
             delay: usesTouch ? router.touchDelay : router.cameraDelay, sound: sound, haptics: router.haptics)

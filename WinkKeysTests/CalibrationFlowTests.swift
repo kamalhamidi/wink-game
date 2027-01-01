@@ -101,9 +101,18 @@ final class ScriptedFaceInput: FaceInput {
 }
 
 @MainActor
+final class MemoryStore: SaveStore {
+    var knowsTouch = true
+    var knowsWinking = true
+}
+
+@MainActor
 @Suite struct RhythmFlowTests {
-    let router = AppRouter()
+    let saves = MemoryStore()
+    let router: AppRouter
     let camera = ScriptedFaceInput()
+
+    init() { router = AppRouter(saves: saves) }
 
     func flow(permission: Bool = true, supported: Bool = true) -> RhythmFlow {
         RhythmFlow(
@@ -181,6 +190,50 @@ final class ScriptedFaceInput: FaceInput {
         defer { running.cancel() }
         await settle()
         guard case .playing = flow.stage else { Issue.record("\(flow.stage)"); return }
+    }
+
+    @Test func theFirstGameStartsWithPracticeAndTheNextDoesNot() async {
+        saves.knowsWinking = false
+        saves.knowsTouch = false
+        let first = flow()
+        let running = Task { await first.run() }
+        await settle()
+        await camera.calibrate()
+        guard case .learning(let practice) = first.stage else { Issue.record("\(first.stage)"); return }
+        await settle()
+        for _ in 0..<(60 * 60) {
+            guard case .learning = first.stage else { break }
+            camera.time += 1.0 / 60
+            var side: Side?
+            if practice.board.songTime(at: camera.time) == practice.board.nextTile?.time { side = practice.nextLane }
+            practice.receive(FaceSample(
+                time: camera.time, blinkLeft: side == .left ? 0.85 : 0.1, blinkRight: side == .right ? 0.85 : 0.1,
+                smile: 0, isTracked: true))
+            practice.tick(now: camera.time)
+        }
+        guard case .playing = first.stage else { Issue.record("\(first.stage)"); return }
+        #expect(saves.knowsWinking && !saves.knowsTouch)
+        running.cancel()
+        first.stop()
+
+        let second = flow()
+        let again = Task { await second.run() }
+        defer { again.cancel() }
+        await settle()
+        guard case .playing = second.stage else { Issue.record("\(second.stage)"); return }
+    }
+
+    @Test func practiceCanBeSkipped() async {
+        saves.knowsWinking = false
+        let flow = flow()
+        let running = Task { await flow.run() }
+        defer { running.cancel() }
+        await settle()
+        await camera.calibrate()
+        guard case .learning = flow.stage else { Issue.record("\(flow.stage)"); return }
+        flow.finishLearning()
+        guard case .playing = flow.stage else { Issue.record("\(flow.stage)"); return }
+        #expect(saves.knowsWinking)
     }
 
     @Test func leavingStopsTheCamera() async {

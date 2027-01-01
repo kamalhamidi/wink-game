@@ -18,9 +18,12 @@ final class AppRouter {
     /// Touches have no camera delay, so this correction starts at zero.
     var touchDelay: TimeInterval = 0
 
+    @ObservationIgnored let saves: any SaveStore
     @ObservationIgnored let piano = PianoEngine()
     @ObservationIgnored let haptics = Haptics()
     @ObservationIgnored private lazy var faceInput = ARFaceInput()
+
+    init(saves: (any SaveStore)? = nil) { self.saves = saves ?? DefaultsStore() }
 
     /// The simulator has no face tracking, and UI tests pass `-useTouch`.
     static let mustUseTouch: Bool = {

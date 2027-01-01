@@ -43,7 +43,7 @@ the other eye about halfway. The value stays at 30 ms until the device tests sho
 
 - Until Phase 4 and 5 add Home and Settings, the app opens on the song menu, all levels are open, and the menu
   holds the "Calibrate my winks again" and "Play with the camera" buttons. Settings will replace them.
-- Corrections and calibration last until the app closes. `SaveStore` arrives in Phase 4. Face data is never saved.
+- Corrections and calibration last until the app closes. Face data is never saved.
 - Debug builds show detector numbers during camera play, for the device tests, and accept `-autoplay` for UI
   tests. Neither exists in Release builds.
 - The home screen name is the `APP_BUNDLE_NAME` build setting; the name inside the app is `Constants.displayName`.
@@ -75,3 +75,7 @@ Asked for after Phase 3, before the device tests.
   Easy the 3 is already there when the song opens. The numbers sit in the message line, never over the tiles.
 - **Pause button.** It takes the place of the X during play, so a stray touch pauses the song instead of ending it.
   Leaving is in the pause panel. After any pause the message says "Get ready".
+- **Practice.** Before the first song, its first four tiles (two on each side in every song) stop on the hit line
+  and wait for the right wink. Nothing can be lost, and a wink well before the slot only says "Too early". It uses
+  the Easy speed, can be skipped, and is shown once for touch and once for winking, because they feel different.
+- `SaveStore` therefore arrives early. It holds only those two "has practised" flags for now.

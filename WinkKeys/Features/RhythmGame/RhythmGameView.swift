@@ -1,53 +1,34 @@
 import AVFoundation
-import SpriteKit
 import SwiftUI
 
-/// One round on screen. `camera` is the small mirror at the top, or nothing in touch mode.
+/// One round on screen. `camera` is the small mirror at the top, or a hand in touch mode.
 struct RhythmGameView<Camera: View>: View {
     let model: RhythmGameModel
     let input: any FaceInput
     let onExit: () -> Void
     @ViewBuilder let camera: Camera
 
-    @State private var scene = LaneScene()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        ZStack {
-            Color.feltRed.ignoresSafeArea()
-            if let touch = input as? TouchFaceInput, model.stage == .playing {
-                TouchPad(input: touch).ignoresSafeArea()
-            }
-            VStack(spacing: 0) {
-                header
-                MessageLine(message: model.message, count: model.messageCount)
-                    .frame(height: 40)
-                    .allowsHitTesting(false)
-                PianoRail().padding(.horizontal, -12).allowsHitTesting(false)
-                SpriteView(scene: scene, preferredFramesPerSecond: 60)
-                    .background(Color.deepRed.padding(.horizontal, -12))
-                    .allowsHitTesting(false)        // touches go through to the touch pad
-                    .accessibilityHidden(true)
-                    .overlay { overlay }
-                LiveEyes(model: model)
-                    .frame(height: 78)
-                    .padding(.vertical, 10)
-                    .allowsHitTesting(false)
-                #if DEBUG
-                if !model.readout.isEmpty {
-                    Text(verbatim: model.readout)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(Color.ivory)
-                        .allowsHitTesting(false)
-                }
-                #endif
-            }
-            .padding(.horizontal, 12)
+        PlayScreen(driver: model, touch: model.stage == .playing ? input as? TouchFaceInput : nil) {
+            PlayHeader(progress: model.progress) { score } camera: { camera } trailing: { controls }
+        } message: {
+            MessageText(message: model.message).popping(model.messageCount)
+        } overlay: {
+            overlay
         }
-        .foregroundStyle(Color.ivory)
-        .persistentSystemOverlays(.hidden)
-        .defersSystemGestures(on: .bottom)
-        .onAppear { scene.driver = model }
+        #if DEBUG
+        .overlay(alignment: .bottom) {
+            if !model.readout.isEmpty {
+                Text(verbatim: model.readout)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Color.ivory)
+                    .offset(y: 18)
+                    .allowsHitTesting(false)
+            }
+        }
+        #endif
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.interrupt(now: CACurrentMediaTime()) }
         }
@@ -61,67 +42,48 @@ struct RhythmGameView<Camera: View>: View {
         }
     }
 
-    private var header: some View {
-        ZStack(alignment: .top) {
-            camera
-                .frame(width: 84, height: 84)
-                .padding(7)
-                .background(Color.deepRed, in: Circle())
-                .overlay {
-                    // How much of the song is done.
-                    Circle().inset(by: 2.5)
-                        .trim(from: 0, to: model.progress)
-                        .stroke(Color.brass, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(.easeOut(duration: 0.3), value: model.progress)
-                }
-                .allowsHitTesting(false)
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(model.score, format: .number)
-                        .font(.title(36))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                        .contentTransition(.numericText(value: Double(model.score)))
-                        .animation(.snappy(duration: 0.25), value: model.score)
-                        .accessibilityIdentifier("score")
-                    Text("\(model.streak) in a row")
-                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                        .foregroundStyle(Color.brass)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .opacity(model.streak > 1 ? 1 : 0)
-                }
-                .frame(maxWidth: 120, alignment: .leading)
-                .allowsHitTesting(false)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 10) {
-                    button.frame(height: 44)
-                    Lives(count: model.lives).allowsHitTesting(false)
-                }
-            }
+    private var score: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(model.score, format: .number)
+                .font(.title(36))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .contentTransition(.numericText(value: Double(model.score)))
+                .animation(.snappy(duration: 0.25), value: model.score)
+                .accessibilityIdentifier("score")
+            Text("\(model.streak) in a row")
+                .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                .foregroundStyle(Color.brass)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .opacity(model.streak > 1 ? 1 : 0)
         }
-        .foregroundStyle(Color.ivory)
+        .frame(maxWidth: 120, alignment: .leading)
+        .allowsHitTesting(false)
     }
 
-    @ViewBuilder private var button: some View {
-        switch model.stage {
-        case .playing:
-            RoundButton(icon: "pause.fill", label: "Pause") { model.interrupt(now: CACurrentMediaTime()) }
-                .accessibilityIdentifier("pause")
-        case .loading, .findingFace, .paused(.faceLost):
-            CloseButton(label: "Leave the song", action: onExit).accessibilityIdentifier("exit")
-        case .paused(.interrupted), .over:
-            Color.clear.frame(width: 44)        // the pause panel has its own way out
+    private var controls: some View {
+        VStack(alignment: .trailing, spacing: 10) {
+            Group {
+                switch model.stage {
+                case .playing:
+                    RoundButton(icon: "pause.fill", label: "Pause") { model.interrupt(now: CACurrentMediaTime()) }
+                        .accessibilityIdentifier("pause")
+                case .loading, .findingFace, .paused(.faceLost):
+                    CloseButton(label: "Leave the song", action: onExit).accessibilityIdentifier("exit")
+                case .paused(.interrupted), .over:
+                    Color.clear.frame(width: 44)        // the pause panel has its own way out
+                }
+            }
+            .frame(height: 44)
+            Lives(count: model.lives).allowsHitTesting(false)
         }
     }
 
     @ViewBuilder private var overlay: some View {
         switch model.stage {
-        case .loading:
-            ProgressView().tint(Color.feltRed)
-        case .findingFace:
+        case .findingFace where model.needsFace:
             Panel(title: "Looking for your face", detail: "Hold the phone at eye level.") { EmptyView() }
         case .paused(.faceLost):
             Panel(title: "I lost your face", detail: "Look at the screen to keep playing.") { EmptyView() }
@@ -136,7 +98,7 @@ struct RhythmGameView<Camera: View>: View {
                         .accessibilityIdentifier("exit")
                 }
             }
-        case .playing, .over:
+        case .loading, .findingFace, .playing, .over:
             EmptyView()
         }
     }
@@ -163,30 +125,6 @@ private struct Panel<Actions: View>: View {
     }
 }
 
-/// Reads the fast-changing eye values on its own, so the rest of the screen is not redrawn.
-/// The pupils look up at the lane of the next tile.
-private struct LiveEyes: View {
-    let model: RhythmGameModel
-
-    private var look: CGSize {
-        switch model.nextLane {
-        case .left: CGSize(width: -0.8, height: -0.7)
-        case .right: CGSize(width: 0.8, height: -0.7)
-        case nil: .zero
-        }
-    }
-
-    var body: some View {
-        LookingEyes(model: model, look: look).animation(.snappy(duration: 0.2), value: model.nextLane)
-    }
-}
-
-private struct LookingEyes: View {
-    let model: RhythmGameModel
-    let look: CGSize
-    var body: some View { MascotEyes(closedLeft: model.closedLeft, closedRight: model.closedRight, look: look) }
-}
-
 private struct Lives: View {
     let count: Int
     var body: some View {
@@ -199,26 +137,11 @@ private struct Lives: View {
     }
 }
 
-private struct MessageLine: View {
+private struct MessageText: View {
     let message: RhythmGameModel.Message
-    let count: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        text
-            .font(.title(size))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .accessibilityIdentifier("message")
-            .keyframeAnimator(initialValue: 1.0, trigger: count) { [reduceMotion] content, scale in
-                content.scaleEffect(reduceMotion ? 1 : scale)
-            } keyframes: { _ in
-                KeyframeTrack {
-                    CubicKeyframe(1.3, duration: 0.07)
-                    SpringKeyframe(1, duration: 0.25, spring: .snappy)
-                }
-            }
+        text.font(.title(size)).monospacedDigit().accessibilityIdentifier("message")
     }
 
     private var size: CGFloat {
