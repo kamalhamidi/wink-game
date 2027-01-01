@@ -1,0 +1,51 @@
+# Decisions
+
+Choices made where the specification left something open, and known limits.
+
+## Known limit: fast, uneven blinks
+
+`WinkDetector` is exactly the specified code, with `confirm` = 30 ms. In simulation:
+
+- Both eyes closing within 10 ms of each other: no false winks, at any lid speed.
+- One eye leading by whole samples, up to 33 ms, with lids that close within one sample: no false winks.
+- Slower lids (30-60 ms to close) with one eye leading by 20-33 ms: **false winks happen**, often for players
+  who half-close the other eye when winking. Their calibrated full wink is small, so a blink looks large.
+
+So the Phase 1 check "a blink where one eye leads by 33 ms or less gives none" holds for the second case but not
+the third. In the same simulation, `confirm` = 50-65 ms removes nearly all of them, except for players who close
+the other eye about halfway. The value stays at 30 ms until the device tests show whether it matters in practice.
+
+## Core
+
+- Percentiles use the nearest rank: index `round((n - 1) * share)`.
+- After a forced lane change, a repeated note stays in the lane its previous tile really used.
+- Winks are reported after their onset, so a miss is declared 100 ms after the window closes. Winks are still
+  judged by their onset; the hit window is not wider.
+- A wink that arrives after a window closed first loses that tile, then is judged against the next one.
+- "Exceeds 25 ms" means in either direction. The player is told only when the stored value really changes.
+- After any pause the clock moves back, if needed, so that the next tile is at least 1 second away. A face-lost
+  pause counts from the last moment the face was seen, so those 0.7 seconds cost nothing either.
+- While the face is missing but not yet paused, no tile is declared missed.
+- A lost round counts unplayed tiles in its accuracy.
+- Party charts (changing tempo) and the smile rule are written with Party mode in Phase 5.
+
+## Input
+
+- `FaceInput` is `@MainActor`, because Swift 6 needs to know where it runs.
+- Reading `samples` starts a new stream and ends the previous one: one screen listens at a time.
+- Touch has its own delay correction, starting at 0 ms, because touches have no camera delay. The camera
+  correction starts at 60 ms. Otherwise each mode would spoil the other's timing.
+- In touch mode the latest touch wins, and a quick tap is held for 50 ms so the detector can confirm it.
+- Calls, backgrounding and other interruptions wait for a tap on "Keep playing". Only a lost face resumes alone.
+- Calibration starts when a face is first seen, and fails with `noFace` after 4 seconds without one.
+
+## App
+
+- Until Phase 4 and 5 add Home and Settings, the app opens on the song menu, all levels are open, and the menu
+  holds the "Calibrate my winks again" and "Play with the camera" buttons. Settings will replace them.
+- Corrections and calibration last until the app closes. `SaveStore` arrives in Phase 4. Face data is never saved.
+- Debug builds show detector numbers during camera play, for the device tests, and accept `-autoplay` for UI
+  tests. Neither exists in Release builds.
+- The home screen name is the `APP_BUNDLE_NAME` build setting; the name inside the app is `Constants.displayName`.
+- The bundle identifier `com.winkkeys.game` is a placeholder. Change it if it is taken.
+- SwiftUI previews of ARKit are not used. The camera screens are drawn by a test with scripted faces instead.
