@@ -7,28 +7,32 @@ protocol LaneDriver: AnyObject {
     func tick(now: TimeInterval)
 }
 
-/// Draws the two lanes. The left lane is always on the left, in every language.
+/// Draws the two lanes as two big piano keys. The left lane is always on the left, in every language.
 final class LaneScene: SKScene {
-    private static let corner: CGFloat = 18
+    private static let gap: CGFloat = 4
+    private static let keyTravel: CGFloat = 8
+    private static let hiddenTop: CGFloat = 20      // keeps the key's top edge off screen when it moves
 
     weak var driver: (any LaneDriver)?
 
     private let board = SKNode()
+    private var keys: [Side: SKNode] = [:]
+    private var slotGlows: [Side: SKSpriteNode] = [:]
     private var tileNodes: [Int: SKSpriteNode] = [:]
     private var drawn: [Int: GameEngine.TileState] = [:]
-    private let outline = SKShapeNode()
+    private let outline = SKSpriteNode()
     private var tileTexture: SKTexture?
-    private var plainTexture: SKTexture?
+    private var hitTexture: SKTexture?
+    private var lostTexture: SKTexture?
+    private let sparkTexture = SKTexture(image: LaneArt.spark())
     private var tileSize = CGSize.zero
+    private var spriteSize = CGSize.zero            // the tile plus room for its shadow
 
     override init() {
         super.init(size: CGSize(width: 1, height: 1))
         scaleMode = .resizeFill
-        backgroundColor = Palette.ui(.ivory)
-        outline.strokeColor = Palette.ui(.brass)
-        outline.fillColor = .clear
-        outline.lineWidth = 5
-        outline.zPosition = 3
+        backgroundColor = Palette.ui(.deepRed)
+        outline.zPosition = 5
         addChild(board)
         addChild(outline)
     }
@@ -49,6 +53,7 @@ final class LaneScene: SKScene {
     }
 
     private var hitLineY: CGFloat { size.height * (1 - Chart.hitLine) }
+    private func laneX(_ lane: Side) -> CGFloat { size.width * (lane == .left ? 0.25 : 0.75) }
 
     private func layOut() {
         board.removeAllChildren()
@@ -56,101 +61,145 @@ final class LaneScene: SKScene {
         tileNodes = [:]
         drawn = [:]
 
-        let right = SKSpriteNode(
-            color: Palette.ui(.ivoryDark), size: CGSize(width: size.width / 2, height: size.height))
-        right.position = CGPoint(x: size.width * 0.75, y: size.height / 2)
-        board.addChild(right)
-        let line = SKSpriteNode(color: Palette.ui(.feltRed), size: CGSize(width: size.width, height: 4))
-        line.position = CGPoint(x: size.width / 2, y: hitLineY)
-        line.zPosition = 1
-        board.addChild(line)
+        tileSize = CGSize(width: size.width / 2 - 40, height: min(112, size.height * 0.18))
+        spriteSize = CGSize(
+            width: tileSize.width + LaneArt.tileMargin * 2, height: tileSize.height + LaneArt.tileMargin * 2)
+        tileTexture = SKTexture(image: LaneArt.tile(size: tileSize))
+        hitTexture = SKTexture(image: LaneArt.flatTile(size: tileSize, color: Palette.ui(.brass)))
+        lostTexture = SKTexture(image: LaneArt.flatTile(size: tileSize, color: Palette.ui(.feltRed)))
+        outline.texture = SKTexture(image: LaneArt.outline(size: tileSize))
+        outline.size = spriteSize
 
-        tileSize = CGSize(width: size.width / 2 - 24, height: min(120, size.height * 0.19))
-        tileTexture = SKTexture(image: Self.glossyTile(size: tileSize))
-        plainTexture = SKTexture(image: Self.plainTile(size: tileSize))
-        outline.path = CGPath(
-            roundedRect: CGRect(
-                x: -tileSize.width / 2, y: -tileSize.height / 2, width: tileSize.width, height: tileSize.height),
-            cornerWidth: Self.corner, cornerHeight: Self.corner, transform: nil)
+        let keySize = CGSize(
+            width: (size.width - Self.gap) / 2, height: size.height + Self.hiddenTop - Self.keyTravel - 4)
+        let keyTexture = SKTexture(image: LaneArt.whiteKey(size: keySize))
+        let slotSize = CGSize(width: tileSize.width + 16, height: tileSize.height + 16)
+        let slotTexture = SKTexture(image: LaneArt.slot(size: slotSize))
+        for side in [Side.left, .right] {
+            let key = SKNode()
+            let ivory = SKSpriteNode(texture: keyTexture, size: keySize)
+            ivory.position = CGPoint(
+                x: side == .left ? keySize.width / 2 : size.width - keySize.width / 2,
+                y: size.height + Self.hiddenTop - keySize.height / 2)
+            key.addChild(ivory)
+            // The hit line runs through the slot, from edge to edge of the key.
+            let line = SKSpriteNode(color: Palette.ui(.feltRed), size: CGSize(width: keySize.width, height: 3))
+            line.position = CGPoint(x: ivory.position.x, y: hitLineY)
+            key.addChild(line)
+            let slot = SKSpriteNode(texture: slotTexture, size: slotSize)
+            slot.position = CGPoint(x: laneX(side), y: hitLineY)
+            key.addChild(slot)
+            let glow = SKSpriteNode(texture: hitTexture, size: spriteSize)
+            glow.position = slot.position
+            glow.alpha = 0
+            key.addChild(glow)
+            board.addChild(key)
+            keys[side] = key
+            slotGlows[side] = glow
+        }
+
+        let shadowSize = CGSize(width: size.width, height: 44)
+        let shadow = SKSpriteNode(texture: SKTexture(image: LaneArt.railShadow(size: shadowSize)), size: shadowSize)
+        shadow.position = CGPoint(x: size.width / 2, y: size.height - shadowSize.height / 2)
+        shadow.zPosition = 8
+        board.addChild(shadow)
     }
 
     private func draw(_ engine: GameEngine, at now: TimeInterval) {
         let songTime = engine.songTime(at: now)
         outline.isHidden = true
+        slotGlows.values.forEach { $0.alpha = 0 }
         for tile in engine.chart.tiles {
             let progress = 1 - (tile.time - songTime) / tile.visibleLead     // 0 at the top, 1 on the line
-            let y = size.height - CGFloat(progress) * (size.height - hitLineY)
-            guard progress > -0.2, y > -tileSize.height else {
+            let y = size.height + spriteSize.height / 2
+                - CGFloat(progress) * (size.height + spriteSize.height / 2 - hitLineY)
+            guard progress > -0.05, y > -spriteSize.height else {
                 tileNodes.removeValue(forKey: tile.id)?.removeFromParent()
                 continue
             }
             let state = engine.states[tile.id]
             let node = tileNodes[tile.id] ?? makeNode(for: tile)
             if drawn[tile.id] != state {
-                show(state, on: node)
+                show(state, of: tile, on: node)
                 drawn[tile.id] = state
             }
-            if case .hit = state { continue }       // a hit tile stays on the line and fades
+            if case .hit = state { continue }       // a hit tile stays in its slot and fades
             node.position = CGPoint(x: laneX(tile.lane), y: y)
             if tile.id == engine.nextIndex && !engine.isOver {
                 outline.isHidden = false
                 outline.position = node.position
+                // The slot warms up as the right moment comes and cools down after it.
+                let closeness = 1 - abs(songTime - tile.time) / tile.window
+                slotGlows[tile.lane]?.alpha = CGFloat(max(0, closeness)) * 0.55
             }
         }
     }
 
-    private func laneX(_ lane: Side) -> CGFloat { size.width * (lane == .left ? 0.25 : 0.75) }
-
     private func makeNode(for tile: Tile) -> SKSpriteNode {
-        let node = SKSpriteNode(texture: tileTexture, size: tileSize)
-        node.zPosition = 2
+        let node = SKSpriteNode(texture: tileTexture, size: spriteSize)
+        node.zPosition = 3
         addChild(node)
         tileNodes[tile.id] = node
         drawn[tile.id] = .waiting
         return node
     }
 
-    private func show(_ state: GameEngine.TileState, on node: SKSpriteNode) {
-        node.removeAllActions()
+    private func show(_ state: GameEngine.TileState, of tile: Tile, on node: SKSpriteNode) {
+        let isCalm = UIAccessibility.isReduceMotionEnabled
         switch state {
         case .waiting:
-            node.alpha = 1
-            node.colorBlendFactor = 0
-        case .hit:
-            node.color = Palette.ui(.brass)
-            node.colorBlendFactor = 1
-            node.texture = plainTexture
-            var effect = [SKAction.fadeOut(withDuration: 0.25)]
-            if !UIAccessibility.isReduceMotionEnabled { effect.append(.scale(to: 1.15, duration: 0.25)) }
-            node.run(.group(effect))
-        case .lost:
-            node.color = Palette.ui(.feltRed)
-            node.colorBlendFactor = 1
-            node.texture = plainTexture
-            node.run(.fadeAlpha(to: 0.35, duration: 0.2))
+            break
+        case .hit(let judgement):
+            node.texture = hitTexture
+            node.position = CGPoint(x: laneX(tile.lane), y: hitLineY)
+            node.run(.sequence([.wait(forDuration: 0.06), .fadeOut(withDuration: 0.24)]))
+            guard !isCalm else { return }
+            node.run(.sequence([.scale(to: 0.94, duration: 0.05), .scale(to: 1.0, duration: 0.12)]))
+            press(tile.lane)
+            burst(from: node.position, sparks: judgement == .perfect ? 12 : 5)
+        case .lost(let reason):
+            node.texture = lostTexture
+            node.run(.fadeAlpha(to: 0.4, duration: 0.2))
+            guard !isCalm else { return }
+            node.run(.rotate(toAngle: tile.lane == .left ? 0.07 : -0.07, duration: 0.15))
+            if reason == .wrongLane { shake(tile.lane) }
         }
     }
 
-    private static func glossyTile(size: CGSize) -> UIImage {
-        UIGraphicsImageRenderer(size: size).image { _ in
-            let rect = CGRect(origin: .zero, size: size)
-            UIBezierPath(roundedRect: rect, cornerRadius: corner).addClip()
-            Palette.ui(.ink).setFill()
-            UIBezierPath(rect: rect).fill()
-            let shine = UIBezierPath(
-                roundedRect: CGRect(x: 10, y: 8, width: size.width - 20, height: size.height * 0.3), cornerRadius: 12)
-            UIColor.white.withAlphaComponent(0.16).setFill()
-            shine.fill()
-            UIColor.black.withAlphaComponent(0.45).setFill()
-            UIBezierPath(rect: CGRect(x: 0, y: size.height - 8, width: size.width, height: 8)).fill()
-        }
+    /// The whole key goes down, like a real one.
+    private func press(_ lane: Side) {
+        guard let key = keys[lane] else { return }
+        key.removeAllActions()
+        key.position = .zero
+        let down = SKAction.moveTo(y: -Self.keyTravel, duration: 0.04)
+        let up = SKAction.moveTo(y: 0, duration: 0.18)
+        up.timingMode = .easeOut
+        key.run(.sequence([down, up]))
     }
 
-    /// White, so that it can be tinted for hit and lost tiles.
-    private static func plainTile(size: CGSize) -> UIImage {
-        UIGraphicsImageRenderer(size: size).image { _ in
-            UIColor.white.setFill()
-            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: corner).fill()
+    private func shake(_ lane: Side) {
+        guard let key = keys[lane] else { return }
+        key.removeAllActions()
+        key.position = .zero
+        key.run(.sequence([-5, 5, -3, 0].map { .moveTo(x: $0, duration: 0.045) }))
+    }
+
+    private func burst(from point: CGPoint, sparks: Int) {
+        for index in 0..<sparks {
+            let spark = SKSpriteNode(texture: sparkTexture)
+            let angle = CGFloat(index) / CGFloat(sparks) * 2 * .pi + .random(in: -0.2...0.2)
+            let edge = CGPoint(
+                x: point.x + cos(angle) * tileSize.width * 0.5, y: point.y + sin(angle) * tileSize.height * 0.5)
+            spark.position = edge
+            spark.setScale(.random(in: 0.5...1))
+            spark.zPosition = 6
+            addChild(spark)
+            let reach = CGFloat.random(in: 26...58)
+            let fly = SKAction.moveBy(x: cos(angle) * reach, y: sin(angle) * reach + 12, duration: 0.42)
+            fly.timingMode = .easeOut
+            spark.run(.sequence([
+                .group([fly, .scale(to: 0.1, duration: 0.42), .fadeAlpha(to: 0.2, duration: 0.42)]), .removeFromParent(),
+            ]))
         }
     }
 }
