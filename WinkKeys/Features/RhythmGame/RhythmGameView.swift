@@ -18,17 +18,20 @@ struct RhythmGameView<Camera: View>: View {
             if let touch = input as? TouchFaceInput, model.stage == .playing {
                 TouchPad(input: touch).ignoresSafeArea()
             }
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 header
-                MessageLine(message: model.message).allowsHitTesting(false)
-                SpriteView(scene: scene, preferredFramesPerSecond: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                MessageLine(message: model.message, count: model.messageCount, isTouch: input is TouchFaceInput)
+                    .frame(height: 40)
                     .allowsHitTesting(false)
+                PianoRail().padding(.horizontal, -12).allowsHitTesting(false)
+                SpriteView(scene: scene, preferredFramesPerSecond: 60)
+                    .background(Color.deepRed.padding(.horizontal, -12))
+                    .allowsHitTesting(false)        // touches go through to the touch pad
                     .accessibilityHidden(true)
                     .overlay { overlay }
                 LiveEyes(model: model)
-                    .frame(height: 72)
-                    .padding(.vertical, 6)
+                    .frame(height: 78)
+                    .padding(.vertical, 10)
                     .allowsHitTesting(false)
                 #if DEBUG
                 if !model.readout.isEmpty {
@@ -41,6 +44,7 @@ struct RhythmGameView<Camera: View>: View {
             }
             .padding(.horizontal, 12)
         }
+        .foregroundStyle(Color.ivory)
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .bottom)
         .onAppear { scene.driver = model }
@@ -59,34 +63,46 @@ struct RhythmGameView<Camera: View>: View {
 
     private var header: some View {
         ZStack(alignment: .top) {
-            camera.frame(width: 84, height: 84).allowsHitTesting(false)
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.score, format: .number)
-                        .font(.system(.title, design: .rounded, weight: .heavy))
-                        .monospacedDigit()
-                        .accessibilityIdentifier("score")
-                    Text("Streak \(model.streak)")
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .foregroundStyle(Color.brass)
+            camera
+                .frame(width: 84, height: 84)
+                .padding(7)
+                .background(Color.deepRed, in: Circle())
+                .overlay {
+                    // How much of the song is done.
+                    Circle().inset(by: 2.5)
+                        .trim(from: 0, to: model.progress)
+                        .stroke(Color.brass, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.3), value: model.progress)
                 }
                 .allowsHitTesting(false)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.score, format: .number)
+                        .font(.title(36))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.numericText(value: Double(model.score)))
+                        .animation(.snappy(duration: 0.25), value: model.score)
+                        .accessibilityIdentifier("score")
+                    Text("\(model.streak) in a row")
+                        .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                        .foregroundStyle(Color.brass)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .opacity(model.streak > 1 ? 1 : 0)
+                }
+                .frame(maxWidth: 120, alignment: .leading)
+                .allowsHitTesting(false)
                 Spacer()
-                VStack(alignment: .trailing, spacing: 6) {
-                    Button(action: onExit) {
-                        Image(systemName: "xmark")
-                            .font(.system(.headline, design: .rounded, weight: .heavy))
-                            .frame(width: 44, height: 44)
-                            .background(Color.deepRed, in: Circle())
-                    }
-                    .accessibilityLabel("Leave the song")
-                    .accessibilityIdentifier("exit")
+                VStack(alignment: .trailing, spacing: 10) {
+                    CloseButton(label: "Leave the song", action: onExit).accessibilityIdentifier("exit")
                     Lives(count: model.lives).allowsHitTesting(false)
                 }
             }
         }
         .foregroundStyle(Color.ivory)
-        .frame(minHeight: 84)
     }
 
     @ViewBuilder private var overlay: some View {
@@ -100,7 +116,7 @@ struct RhythmGameView<Camera: View>: View {
         case .paused(.interrupted):
             Panel(title: "Paused", detail: "Your song is waiting for you.") {
                 Button("Keep playing") { model.resumeAfterInterruption(now: CACurrentMediaTime()) }
-                    .buttonStyle(BigButtonStyle())
+                    .buttonStyle(KeyButtonStyle())
                     .accessibilityIdentifier("resume")
             }
         case .playing, .over:
@@ -116,34 +132,49 @@ private struct Panel<Actions: View>: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text(title).font(.system(.title2, design: .rounded, weight: .heavy))
-            Text(detail).font(.system(.body, design: .rounded))
-            actions
+            Text(title).font(.title(28))
+            Text(detail).font(.copy)
+            actions.padding(.top, 8)
         }
         .multilineTextAlignment(.center)
         .foregroundStyle(Color.ivory)
         .padding(24)
         .frame(maxWidth: .infinity)
         .background(Color.deepRed, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.brass, lineWidth: 3))
         .padding(20)
     }
 }
 
 /// Reads the fast-changing eye values on its own, so the rest of the screen is not redrawn.
+/// The pupils look up at the lane of the next tile.
 private struct LiveEyes: View {
     let model: RhythmGameModel
-    var body: some View { MascotEyes(closedLeft: model.closedLeft, closedRight: model.closedRight) }
+
+    private var look: CGSize {
+        switch model.nextLane {
+        case .left: CGSize(width: -0.8, height: -0.7)
+        case .right: CGSize(width: 0.8, height: -0.7)
+        case nil: .zero
+        }
+    }
+
+    var body: some View {
+        LookingEyes(model: model, look: look).animation(.snappy(duration: 0.2), value: model.nextLane)
+    }
+}
+
+private struct LookingEyes: View {
+    let model: RhythmGameModel
+    let look: CGSize
+    var body: some View { MascotEyes(closedLeft: model.closedLeft, closedRight: model.closedRight, look: look) }
 }
 
 private struct Lives: View {
     let count: Int
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<Scoring.rhythmLives, id: \.self) { index in
-                Image(systemName: index < count ? "heart.fill" : "heart")
-                    .font(.footnote)
-                    .foregroundStyle(index < count ? Color.brass : Color.ivory.opacity(0.5))
-            }
+        HStack(spacing: 4) {
+            ForEach(0..<Scoring.rhythmLives, id: \.self) { LifeEye(isOpen: $0 < count) }
         }
         .accessibilityElement()
         .accessibilityLabel("\(count) lives left")
@@ -153,18 +184,33 @@ private struct Lives: View {
 
 private struct MessageLine: View {
     let message: RhythmGameModel.Message
+    let count: Int
+    let isTouch: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        Group {
-            switch message {
-            case .none: Text(verbatim: " ")
-            case .perfect: Text("Perfect").foregroundStyle(Color.brass)
-            case .good: Text("Good")
-            case .wrongEye: Text("Wrong eye")
-            case .missed: Text("Missed")
+        text
+            .font(.title(message == .none ? 18 : 26))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .accessibilityIdentifier("message")
+            .keyframeAnimator(initialValue: 1.0, trigger: count) { [reduceMotion] content, scale in
+                content.scaleEffect(reduceMotion ? 1 : scale)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    CubicKeyframe(1.3, duration: 0.07)
+                    SpringKeyframe(1, duration: 0.25, spring: .snappy)
+                }
             }
+    }
+
+    private var text: Text {
+        switch message {
+        case .none: isTouch ? Text("Tap when a tile fills the slot") : Text("Wink when a tile fills the slot")
+        case .perfect: Text("Perfect").foregroundStyle(Color.brass)
+        case .good: Text("Good").foregroundStyle(Color.ivory)
+        case .wrongEye: Text("Wrong eye").foregroundStyle(Color.ivory)
+        case .missed: Text("Missed").foregroundStyle(Color.ivory)
         }
-        .font(.system(.title3, design: .rounded, weight: .heavy))
-        .foregroundStyle(Color.ivory)
-        .accessibilityIdentifier("message")
     }
 }

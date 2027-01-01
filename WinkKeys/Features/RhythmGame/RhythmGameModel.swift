@@ -10,8 +10,17 @@ struct RoundResult: Equatable {
     let extraWinks: Int
     /// Set when the round showed that the delay correction should change.
     let newDelay: TimeInterval?
+    /// The melody and how each note went, for the picture on the results screen.
+    let notes: [PlayedNote]
 
     var accuracy: Double { total == 0 ? 0 : Double(hits) / Double(total) }
+}
+
+struct PlayedNote: Equatable {
+    enum Outcome { case perfect, good, missed, notReached }
+    let midi: Int
+    let beats: Double
+    let outcome: Outcome
 }
 
 /// Connects the input, the engine and the sounds for one round. Time arrives through `tick`.
@@ -27,6 +36,9 @@ final class RhythmGameModel: LaneDriver {
     let song: Song
     private(set) var stage = Stage.loading
     private(set) var message = Message.none
+    private(set) var messageCount = 0       // changes with every message, even a repeated one
+    private(set) var nextLane: Side?
+    private(set) var progress = 0.0         // share of the tiles already played
     private(set) var score = 0
     private(set) var streak = 0
     private(set) var lives: Int
@@ -61,6 +73,7 @@ final class RhythmGameModel: LaneDriver {
         engine = GameEngine(
             chart: Chart(song: song, bpm: level.bpm), lives: Scoring.rhythmLives, delayCorrection: delay)
         detector = WinkDetector(calibration: calibration)
+        nextLane = engine.nextTile?.lane
     }
 
     func load(onOver: @escaping (RoundResult) -> Void) async {
@@ -171,15 +184,19 @@ final class RhythmGameModel: LaneDriver {
                 sound.play(note: engine.chart.tiles[tile].midi)
                 haptics?.hit()
                 message = judgement == .perfect ? .perfect : .good
+                messageCount += 1
             case .lost(_, let reason):
                 haptics?.mistake()
                 message = reason == .wrongLane ? .wrongEye : .missed
+                messageCount += 1
             case .extraWink:
                 break
             }
         }
         score = engine.score
         streak = engine.streak
+        nextLane = engine.nextTile?.lane
+        progress = Double(engine.nextIndex) / Double(max(1, engine.chart.tiles.count))
         lives = engine.lives ?? 0
         if engine.isOver { finish() }
     }
@@ -189,8 +206,22 @@ final class RhythmGameModel: LaneDriver {
         let result = RoundResult(
             finished: engine.phase == .finished, score: engine.score, hits: engine.hits,
             total: engine.chart.tiles.count, longestStreak: engine.longestStreak, extraWinks: engine.extraWinks,
-            newDelay: Scoring.adjustedDelay(current: engine.delayCorrection, errors: engine.timingErrors))
+            newDelay: Scoring.adjustedDelay(current: engine.delayCorrection, errors: engine.timingErrors),
+            notes: zip(song.notes, engine.states).map { note, state in
+                PlayedNote(midi: note.midi, beats: note.beats, outcome: .init(state))
+            })
         onOver?(result)
         onOver = nil
+    }
+}
+
+private extension PlayedNote.Outcome {
+    init(_ state: GameEngine.TileState) {
+        switch state {
+        case .waiting: self = .notReached
+        case .hit(.perfect): self = .perfect
+        case .hit(.good): self = .good
+        case .lost: self = .missed
+        }
     }
 }

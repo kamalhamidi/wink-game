@@ -44,6 +44,7 @@ struct RhythmFlowView: View {
                 .foregroundStyle(Color.feltRed)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.ivory)
+                .clipShape(Circle())
                 .accessibilityHidden(true)
         }
     }
@@ -65,18 +66,18 @@ struct NoCameraView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            MascotEyes(closedLeft: 0.4, closedRight: 0.4).frame(height: 90)
-            Text(title).font(.system(.largeTitle, design: .rounded, weight: .heavy))
-            Text(detail).font(.system(.body, design: .rounded))
+            MascotEyes(closedLeft: 0.5, closedRight: 0.5, look: CGSize(width: 0, height: 0.8)).frame(height: 110)
+            Text(title).font(.title(36))
+            Text(detail).font(.copy)
             Spacer()
-            Button("Play by touch", action: onTouch).buttonStyle(BigButtonStyle())
+            Button("Play by touch", action: onTouch).buttonStyle(KeyButtonStyle())
             if offersSettings {
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
-                .buttonStyle(BigButtonStyle(fill: .deepRed, text: .ivory))
+                .buttonStyle(KeyButtonStyle(kind: .red))
             }
-            Button("Choose a song", action: onExit).buttonStyle(BigButtonStyle(fill: .deepRed, text: .ivory))
+            Button("Choose a song", action: onExit).buttonStyle(KeyButtonStyle(kind: .red))
         }
         .multilineTextAlignment(.center)
         .foregroundStyle(Color.ivory)

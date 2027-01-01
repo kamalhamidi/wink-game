@@ -25,7 +25,7 @@ final class RhythmLoseUITests: XCTestCase {
         app.buttons["level-fast"].tap()
         app.buttons["song-twinkle"].tap()
         XCTAssertTrue(app.staticTexts["failed"].waitForExistence(timeout: 30))
-        XCTAssertEqual(app.staticTexts["resultScore"].label, "0")
+        XCTAssertEqual(app.staticTexts["resultScore"].label, "Score 0")
         app.buttons["Play again"].tap()
         XCTAssertTrue(app.buttons["exit"].waitForExistence(timeout: 5))
         app.buttons["exit"].tap()

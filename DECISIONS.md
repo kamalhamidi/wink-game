@@ -49,3 +49,18 @@ the other eye about halfway. The value stays at 30 ms until the device tests sho
 - The home screen name is the `APP_BUNDLE_NAME` build setting; the name inside the app is `Constants.displayName`.
 - The bundle identifier `com.winkkeys.game` is a placeholder. Change it if it is taken.
 - SwiftUI previews of ARKit are not used. The camera screens are drawn by a test with scripted faces instead.
+
+## Look
+
+- The idea is that the piano is a face: the eyes sit above real piano keys, which make the grin. Songs are white
+  keys in the menu, and the two lanes are the same keys seen up close.
+- Only the specified palette is used. Lighter and darker shades are white or ink laid over those colors.
+- Each lane has a slot around the hit line, so it is clear when a tile is in place. It warms up inside the hit
+  window. The hit line itself stays at 68% of the play height.
+- The mascot's pupils look at the lane of the next tile. Its lids still follow the player's eyes.
+- Lives are small eyes that close. The ring around the camera shows how much of the song is done.
+- The results show the melody as a picture, because that says where the mistakes were, not only how many.
+- In calibration the mascot closes the eye the player should close.
+- Motion is short and answers something the player did, apart from an occasional wink in the menu. Reduce Motion
+  removes the winks, key movement, shakes and sparks.
+- Text on the song keys stops growing at the xLarge size, so that titles never slip under the black keys.

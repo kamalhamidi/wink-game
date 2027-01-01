@@ -6,7 +6,9 @@ struct WinkKeysApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView().environment(router)
+            RootView()
+                .environment(router)
+                .preferredColorScheme(.dark)       // light status bar text on red
         }
     }
 }

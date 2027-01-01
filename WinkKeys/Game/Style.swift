@@ -25,16 +25,64 @@ extension Color {
     static let brass = Color(uiColor: Palette.ui(.brass))
 }
 
-struct BigButtonStyle: ButtonStyle {
-    var fill = Color.brass
-    var text = Color.ink
+extension Font {
+    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .rounded) }
+    static let action = Font.system(.title3, design: .rounded, weight: .heavy)
+    static let copy = Font.system(.body, design: .rounded, weight: .medium)
+}
+
+/// A button that goes down like a piano key.
+struct KeyButtonStyle: ButtonStyle {
+    enum Kind { case brass, red }
+    var kind = Kind.brass
+
+    private static let travel: CGFloat = 6
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16)
+        let fill = kind == .brass ? Color.brass : Color.deepRed
         configuration.label
-            .font(.system(.title3, design: .rounded, weight: .heavy))
-            .foregroundStyle(text)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(fill, in: RoundedRectangle(cornerRadius: 18))
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .font(.action)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(kind == .brass ? Color.ink : Color.ivory)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(fill, in: shape)
+            .offset(y: configuration.isPressed ? Self.travel - 1 : 0)
+            .background {
+                shape.fill(fill).overlay(shape.fill(Color.ink.opacity(0.42))).offset(y: Self.travel)
+            }
+            .padding(.bottom, Self.travel)
+            .animation(.snappy(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// The round X at the top of a screen.
+struct CloseButton: View {
+    let label: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .foregroundStyle(Color.ivory)
+                .frame(width: 44, height: 44)
+                .background(Color.deepRed, in: Circle())
+        }
+        .accessibilityLabel(label)
+    }
+}
+
+/// The brass rail and felt strip that the keys come out from under.
+struct PianoRail: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.brass.frame(height: 7)
+                .overlay(alignment: .top) { Color.white.opacity(0.45).frame(height: 2) }
+            Color.deepRed.frame(height: 9)
+        }
+        .accessibilityHidden(true)
     }
 }

@@ -3,53 +3,131 @@ import SwiftUI
 struct RhythmMenuView: View {
     @Environment(AppRouter.self) private var router
     @State private var level = Level.easy
+    @State private var keysAreIn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                MascotEyes(closedLeft: 0, closedRight: 1).frame(height: 90)
-                Text(verbatim: Constants.displayName)
-                    .font(.system(size: 44, weight: .heavy, design: .rounded))
-                levelPicker
-                ForEach(Song.all) { song in
-                    Button { router.play(song, level) } label: { SongCard(song: song) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("song-\(song.id)")
+        VStack(spacing: 0) {
+            MenuMascot(level: level)
+                .frame(maxHeight: 128)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+            Text(verbatim: Constants.displayName)
+                .font(.title(52))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+                .padding(.top, 10)
+                .accessibilityAddTraits(.isHeader)
+            LevelPicker(level: $level).padding(.top, 16).padding(.bottom, 14)
+            inputButton
+            SongKeyboard(songs: Song.all) { router.play($0, level) }
+                .frame(minHeight: 250)
+                .padding(.bottom, 14)
+                .background {
+                    Color.deepRed.padding(.horizontal, -40).ignoresSafeArea(edges: .bottom)
                 }
-                inputButton
-            }
-            .foregroundStyle(Color.ivory)
-            .padding(24)
+                .offset(y: keysAreIn || reduceMotion ? 0 : 420)
         }
+        .foregroundStyle(Color.ivory)
+        .padding(.horizontal, 16)
         .background(Color.feltRed.ignoresSafeArea())
+        .onAppear { withAnimation(.spring(duration: 0.6, bounce: 0.18)) { keysAreIn = true } }
     }
 
     @ViewBuilder private var inputButton: some View {
         if !AppRouter.mustUseTouch {
             if router.prefersTouch {
-                Button("Play with the camera") { router.prefersTouch = false }
-                    .buttonStyle(BigButtonStyle(fill: .deepRed, text: .ivory))
+                smallButton("Play with the camera", icon: "camera.fill") { router.prefersTouch = false }
             } else if router.calibration != nil {
-                Button("Calibrate my winks again") { router.calibration = nil }
-                    .buttonStyle(BigButtonStyle(fill: .deepRed, text: .ivory))
+                smallButton("Calibrate my winks again", icon: "eye.fill") { router.calibration = nil }
             }
         }
     }
 
-    private var levelPicker: some View {
-        HStack(spacing: 8) {
+    private func smallButton(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .foregroundStyle(Color.brass)
+                .frame(minHeight: 44)
+        }
+        .padding(.bottom, 6)
+    }
+}
+
+/// Three speeds in a groove, with a brass slider on the chosen one.
+private struct LevelPicker: View {
+    @Binding var level: Level
+    @Namespace private var slider
+
+    var body: some View {
+        HStack(spacing: 0) {
             ForEach(Level.allCases) { option in
-                Button { level = option } label: {
+                let isChosen = option == level
+                Button { withAnimation(.snappy(duration: 0.25)) { level = option } } label: {
                     Text(option.title)
                         .font(.system(.headline, design: .rounded, weight: .heavy))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(option == level ? Color.ink : Color.ivory)
-                        .background(option == level ? Color.brass : Color.deepRed, in: RoundedRectangle(cornerRadius: 14))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(isChosen ? Color.ink : Color.ivory)
+                        .background {
+                            if isChosen {
+                                Capsule().fill(Color.brass).matchedGeometryEffect(id: "slider", in: slider)
+                            }
+                        }
+                        .contentShape(Capsule())
                 }
-                .accessibilityAddTraits(option == level ? .isSelected : [])
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
                 .accessibilityIdentifier("level-\(option.id)")
             }
         }
+        .padding(4)
+        .background(Color.deepRed, in: Capsule())
+    }
+}
+
+/// Sleepy on Easy, awake on Medium, staring on Fast. Winks now and then, because that is the game.
+private struct MenuMascot: View {
+    let level: Level
+    @State private var left = 1.0
+    @State private var right = 1.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var rest: Double {
+        switch level {
+        case .easy: 0.34
+        case .medium: 0.1
+        case .fast: 0
+        }
+    }
+
+    var body: some View {
+        MascotEyes(
+            closedLeft: max(left, rest), closedRight: max(right, rest), look: CGSize(width: 0, height: 0.45),
+            pupil: level == .fast ? 1.18 : 1)
+            .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.3), value: level)
+            .task {
+                guard !reduceMotion else { left = 0; return }       // a still wink
+                try? await Task.sleep(for: .milliseconds(450))
+                withAnimation(.spring(duration: 0.35)) { left = 0; right = 0 }
+                try? await Task.sleep(for: .seconds(1))
+                while !Task.isCancelled {
+                    await wink(.right)
+                    try? await Task.sleep(for: .seconds(4))
+                    guard !Task.isCancelled else { return }
+                    await wink(.left)
+                    try? await Task.sleep(for: .seconds(4))
+                }
+            }
+    }
+
+    private func wink(_ side: Side) async {
+        let isLeft = side == .left
+        withAnimation(.easeIn(duration: 0.1)) { if isLeft { left = 1 } else { right = 1 } }
+        try? await Task.sleep(for: .milliseconds(380))
+        withAnimation(.easeOut(duration: 0.16)) { if isLeft { left = 0 } else { right = 0 } }
     }
 }
 
@@ -60,24 +138,5 @@ extension Level {
         case .medium: "Medium"
         case .fast: "Fast"
         }
-    }
-}
-
-private struct SongCard: View {
-    let song: Song
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(LocalizedStringKey(song.title)).font(.system(.title3, design: .rounded, weight: .heavy))
-                Text(LocalizedStringKey(song.composer)).font(.system(.subheadline, design: .rounded))
-            }
-            Spacer()
-            Image(systemName: "play.fill").font(.title2).foregroundStyle(Color.feltRed)
-        }
-        .foregroundStyle(Color.ink)
-        .padding(20)
-        .background(Color.ivory, in: RoundedRectangle(cornerRadius: 20))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 }
