@@ -64,3 +64,12 @@ the other eye about halfway. The value stays at 30 ms until the device tests sho
 - Motion is short and answers something the player did, apart from an occasional wink in the menu. Reduce Motion
   removes the winks, key movement, shakes and sparks.
 - Text on the song keys stops growing at the xLarge size, so that titles never slip under the black keys.
+
+## Additions to the brief
+
+Asked for after Phase 3, before the device tests.
+
+- **Early and late.** A "Good" hit says which way it was off, because "Good" alone does not say how to reach
+  "Perfect". It uses the same corrected timing as the score.
+- **Count-in.** 3, 2, 1 are the whole beats left before the first tile. The first tile stays at 3.2 seconds, so on
+  Easy the 3 is already there when the song opens. The numbers sit in the message line, never over the tiles.

@@ -27,16 +27,21 @@ struct Chart: Equatable, Sendable {
     static let leadIn: TimeInterval = 3.2
     static let hitLine = 0.68       // share of the play height, from the top
     static let longestRun = 3
+    static let countInBeats = 3
 
     let tiles: [Tile]
     let beatTimes: [TimeInterval]   // one metronome tick each
+    let beat: TimeInterval
 
-    init(song: Song, bpm: Double) {
+    init(song: Song, bpm: Double) { self.init(notes: song.notes, bpm: bpm) }
+
+    init(notes: [Note], bpm: Double) {
         let beat = 60 / bpm
-        let lanes = Self.lanes(for: song.notes.map(\.midi))
+        self.beat = beat
+        let lanes = Self.lanes(for: notes.map(\.midi))
         var time = Self.leadIn
         var tiles: [Tile] = []
-        for (index, note) in song.notes.enumerated() {
+        for (index, note) in notes.enumerated() {
             tiles.append(Tile(
                 id: index, midi: note.midi, lane: lanes[index], time: time,
                 window: Self.window(beat: beat), visibleLead: Self.visibleLead(beat: beat)))
@@ -47,6 +52,13 @@ struct Chart: Equatable, Sendable {
         let beatsBefore = Int(Self.leadIn / beat)
         let beatsAfter = Int((((tiles.last?.time ?? Self.leadIn) - Self.leadIn) / beat).rounded())
         beatTimes = (-beatsBefore...beatsAfter).map { Self.leadIn + Double($0) * beat }
+    }
+
+    /// 3, 2, 1: the whole beats left before the first tile. Nil before and after that.
+    func countIn(at songTime: TimeInterval) -> Int? {
+        guard let first = tiles.first, songTime < first.time else { return nil }
+        let beatsLeft = Int(((first.time - songTime) / beat - 1e-6).rounded(.up))
+        return (1...Self.countInBeats).contains(beatsLeft) ? beatsLeft : nil
     }
 
     static func window(beat: TimeInterval) -> TimeInterval { min(0.38, beat * 0.48) }

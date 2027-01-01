@@ -49,4 +49,16 @@ import Testing
             for tile in chart.tiles { #expect(chart.beatTimes.contains { abs($0 - tile.time) < 1e-6 }) }
         }
     }
+
+    @Test(arguments: Level.allCases) func countsThreeTwoOneOnTheBeat(_ level: Level) {
+        let chart = Chart(song: .twinkle, bpm: level.bpm)
+        let first = chart.tiles[0].time
+        #expect(chart.countIn(at: first - chart.beat * 0.5) == 1)
+        #expect(chart.countIn(at: first - chart.beat) == 1)
+        #expect(chart.countIn(at: first - chart.beat - 0.01) == 2)
+        #expect(chart.countIn(at: first - chart.beat * 2.5) == 3)
+        #expect(chart.countIn(at: first - chart.beat * 3.1) == nil)
+        #expect(chart.countIn(at: first) == nil)
+        #expect(chart.countIn(at: first + 5) == nil)
+    }
 }

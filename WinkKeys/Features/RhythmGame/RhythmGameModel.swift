@@ -29,7 +29,9 @@ struct PlayedNote: Equatable {
 final class RhythmGameModel: LaneDriver {
     enum Stage: Equatable { case loading, findingFace, playing, paused(PauseReason), over }
     enum PauseReason: Equatable { case faceLost, interrupted }
-    enum Message: Equatable { case none, perfect, good, wrongEye, missed }
+    enum Message: Equatable {
+        case none, count(Int), getReady, perfect, goodButEarly, goodButLate, wrongEye, missed
+    }
 
     private static let tickLookahead: TimeInterval = 0.1
 
@@ -136,6 +138,7 @@ final class RhythmGameModel: LaneDriver {
 
         guard stage == .playing else { return }
         playBeats(now: now)
+        countIn(now: now)
         // While the face is missing, wait for proof before calling a tile missed.
         show(engine.advance(to: min(now, faceMonitor?.lastTracked ?? now)))
     }
@@ -162,8 +165,23 @@ final class RhythmGameModel: LaneDriver {
         engine.resume(at: now)
         let songTime = engine.songTime(at: now)
         nextBeat = engine.chart.beatTimes.firstIndex { $0 > songTime } ?? engine.chart.beatTimes.count
-        message = .none
+        say(.getReady)
         stage = .playing
+    }
+
+    private func say(_ newMessage: Message) {
+        message = newMessage
+        messageCount += 1
+    }
+
+    /// Counts 3, 2, 1 on the beat until the first tile is played.
+    private func countIn(now: TimeInterval) {
+        guard engine.nextIndex == 0 else { return }
+        if let count = engine.chart.countIn(at: engine.songTime(at: now)) {
+            if message != .count(count) { say(.count(count)) }
+        } else if message != .none {
+            message = .none
+        }
     }
 
     private func playBeats(now: TimeInterval) {
@@ -183,12 +201,11 @@ final class RhythmGameModel: LaneDriver {
             case .hit(let tile, let judgement, _):
                 sound.play(note: engine.chart.tiles[tile].midi)
                 haptics?.hit()
-                message = judgement == .perfect ? .perfect : .good
-                messageCount += 1
+                let isEarly = (engine.timingErrors.last ?? 0) < 0
+                say(judgement == .perfect ? .perfect : isEarly ? .goodButEarly : .goodButLate)
             case .lost(_, let reason):
                 haptics?.mistake()
-                message = reason == .wrongLane ? .wrongEye : .missed
-                messageCount += 1
+                say(reason == .wrongLane ? .wrongEye : .missed)
             case .extraWink:
                 break
             }

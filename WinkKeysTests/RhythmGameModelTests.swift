@@ -125,6 +125,49 @@ final class Player {
     }
 }
 
+@MainActor
+@Suite struct MessageTests {
+    @Test(arguments: Level.allCases) func countsInBeforeTheFirstTile(_ level: Level) async {
+        let player = await Player(level: level)
+        player.plays = false
+        var seen: [RhythmGameModel.Message] = []
+        while player.model.engine.nextIndex == 0 {
+            player.run(1.0 / 60)
+            if player.model.message != .none, seen.last != player.model.message { seen.append(player.model.message) }
+        }
+        #expect(seen == [.count(3), .count(2), .count(1), .missed])
+    }
+
+    /// Winks at a fixed distance from the first tile.
+    private func message(offset: TimeInterval) async -> RhythmGameModel.Message {
+        let player = await Player(level: .easy)
+        player.plays = false
+        player.run(0.5)
+        let start = player.now - player.model.engine.songTime(at: player.now)
+        player.now = start + 3.2 + offset - 1.0 / 60
+        for _ in 0..<5 {
+            player.now += 1.0 / 60
+            player.model.receive(FaceSample(
+                time: player.now, blinkLeft: 0.9, blinkRight: 0.1, smile: 0, isTracked: true))
+        }
+        return player.model.message
+    }
+
+    @Test func aGoodHitSaysWhichWayItWasOff() async {
+        #expect(await message(offset: -0.28) == .goodButEarly)
+        #expect(await message(offset: 0) == .perfect)
+        #expect(await message(offset: 0.28) == .goodButLate)
+    }
+
+    @Test func resumingSaysGetReady() async {
+        let player = await Player()
+        player.run(6)
+        player.model.interrupt(now: player.now)
+        player.model.resumeAfterInterruption(now: player.now)
+        #expect(player.model.message == .getReady)
+    }
+}
+
 @Suite struct SynthTests {
     @Test func tuning() {
         #expect(Synth.frequency(midi: 69) == 440)

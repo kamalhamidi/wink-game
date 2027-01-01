@@ -20,7 +20,7 @@ struct RhythmGameView<Camera: View>: View {
             }
             VStack(spacing: 0) {
                 header
-                MessageLine(message: model.message, count: model.messageCount, isTouch: input is TouchFaceInput)
+                MessageLine(message: model.message, count: model.messageCount)
                     .frame(height: 40)
                     .allowsHitTesting(false)
                 PianoRail().padding(.horizontal, -12).allowsHitTesting(false)
@@ -185,12 +185,12 @@ private struct Lives: View {
 private struct MessageLine: View {
     let message: RhythmGameModel.Message
     let count: Int
-    let isTouch: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         text
-            .font(.title(message == .none ? 18 : 26))
+            .font(.title(size))
+            .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .accessibilityIdentifier("message")
@@ -204,13 +204,20 @@ private struct MessageLine: View {
             }
     }
 
+    private var size: CGFloat {
+        if case .count = message { 36 } else { 26 }
+    }
+
     private var text: Text {
         switch message {
-        case .none: isTouch ? Text("Tap when a tile fills the slot") : Text("Wink when a tile fills the slot")
+        case .none: Text(verbatim: " ")
+        case .count(let number): Text(number, format: .number).foregroundStyle(Color.brass)
+        case .getReady: Text("Get ready")
         case .perfect: Text("Perfect").foregroundStyle(Color.brass)
-        case .good: Text("Good").foregroundStyle(Color.ivory)
-        case .wrongEye: Text("Wrong eye").foregroundStyle(Color.ivory)
-        case .missed: Text("Missed").foregroundStyle(Color.ivory)
+        case .goodButEarly: Text("Good, a bit early")
+        case .goodButLate: Text("Good, a bit late")
+        case .wrongEye: Text("Wrong eye")
+        case .missed: Text("Missed")
         }
     }
 }

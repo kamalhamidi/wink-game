@@ -41,6 +41,7 @@ after changing glasses, light or distance.
 | 3.3 | Hold one wink for 2 seconds | Counts once | |
 | 3.4 | Play on Fast | Two quick winks with the same eye count as two | |
 | 3.5 | Someone who half-closes the other eye plays | Works after calibration | |
+| 3.6 | Compare "a bit early" and "a bit late" with what you felt | They agree. Note if one shows almost always | |
 
 ## 4. False winks
 
