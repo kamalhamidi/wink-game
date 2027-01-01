@@ -97,12 +97,24 @@ struct RhythmGameView<Camera: View>: View {
                 .allowsHitTesting(false)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 10) {
-                    CloseButton(label: "Leave the song", action: onExit).accessibilityIdentifier("exit")
+                    button.frame(height: 44)
                     Lives(count: model.lives).allowsHitTesting(false)
                 }
             }
         }
         .foregroundStyle(Color.ivory)
+    }
+
+    @ViewBuilder private var button: some View {
+        switch model.stage {
+        case .playing:
+            RoundButton(icon: "pause.fill", label: "Pause") { model.interrupt(now: CACurrentMediaTime()) }
+                .accessibilityIdentifier("pause")
+        case .loading, .findingFace, .paused(.faceLost):
+            CloseButton(label: "Leave the song", action: onExit).accessibilityIdentifier("exit")
+        case .paused(.interrupted), .over:
+            Color.clear.frame(width: 44)        // the pause panel has its own way out
+        }
     }
 
     @ViewBuilder private var overlay: some View {
@@ -115,9 +127,14 @@ struct RhythmGameView<Camera: View>: View {
             Panel(title: "I lost your face", detail: "Look at the screen to keep playing.") { EmptyView() }
         case .paused(.interrupted):
             Panel(title: "Paused", detail: "Your song is waiting for you.") {
-                Button("Keep playing") { model.resumeAfterInterruption(now: CACurrentMediaTime()) }
-                    .buttonStyle(KeyButtonStyle())
-                    .accessibilityIdentifier("resume")
+                VStack(spacing: 10) {
+                    Button("Keep playing") { model.resumeAfterInterruption(now: CACurrentMediaTime()) }
+                        .buttonStyle(KeyButtonStyle())
+                        .accessibilityIdentifier("resume")
+                    Button("Leave the song", action: onExit)
+                        .buttonStyle(KeyButtonStyle(kind: .red))
+                        .accessibilityIdentifier("exit")
+                }
             }
         case .playing, .over:
             EmptyView()
@@ -140,7 +157,7 @@ private struct Panel<Actions: View>: View {
         .foregroundStyle(Color.ivory)
         .padding(24)
         .frame(maxWidth: .infinity)
-        .background(Color.deepRed, in: RoundedRectangle(cornerRadius: 24))
+        .background(Color.feltRed, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.brass, lineWidth: 3))
         .padding(20)
     }

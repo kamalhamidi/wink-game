@@ -73,3 +73,5 @@ Asked for after Phase 3, before the device tests.
   "Perfect". It uses the same corrected timing as the score.
 - **Count-in.** 3, 2, 1 are the whole beats left before the first tile. The first tile stays at 3.2 seconds, so on
   Easy the 3 is already there when the song opens. The numbers sit in the message line, never over the tiles.
+- **Pause button.** It takes the place of the X during play, so a stray touch pauses the song instead of ending it.
+  Leaving is in the pause panel. After any pause the message says "Get ready".

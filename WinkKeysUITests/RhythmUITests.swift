@@ -27,6 +27,9 @@ final class RhythmLoseUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["failed"].waitForExistence(timeout: 30))
         XCTAssertEqual(app.staticTexts["resultScore"].label, "Score 0")
         app.buttons["Play again"].tap()
+        XCTAssertTrue(app.buttons["pause"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["exit"].exists)
+        app.buttons["pause"].tap()
         XCTAssertTrue(app.buttons["exit"].waitForExistence(timeout: 5))
         app.buttons["exit"].tap()
         XCTAssertTrue(app.buttons["song-twinkle"].waitForExistence(timeout: 5))
@@ -48,6 +51,11 @@ final class RhythmTouchUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(7)
         while app.staticTexts["score"].label == "0", Date() < deadline { left.tap() }
         XCTAssertNotEqual(app.staticTexts["score"].label, "0")
+
+        app.buttons["pause"].tap()
+        XCTAssertTrue(app.buttons["resume"].waitForExistence(timeout: 5))
+        app.buttons["resume"].tap()
+        XCTAssertTrue(app.buttons["pause"].waitForExistence(timeout: 5))
 
         XCUIDevice.shared.press(.home)
         app.activate()

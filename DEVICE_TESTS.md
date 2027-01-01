@@ -79,7 +79,8 @@ Watch `extra` during the 3 seconds before the first tile, or with no tile near t
 | 6.3 | Uncover it | Play resumes about a second later, with time to react | |
 | 6.4 | Receive a call, or ask Siri something | The game pauses; "Keep playing" continues without losing a life | |
 | 6.5 | Go to the Home Screen and back | Same | |
-| 6.6 | Leave the song | The green camera dot goes away within a few seconds | |
+| 6.6 | Pause, then leave the song | The green camera dot goes away within a few seconds | |
+| 6.7 | Pause, then "Keep playing" | "Get ready", and the next tile is at least a second away | |
 
 ## 7. Sound and feel
 

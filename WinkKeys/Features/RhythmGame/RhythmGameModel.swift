@@ -143,7 +143,7 @@ final class RhythmGameModel: LaneDriver {
         show(engine.advance(to: min(now, faceMonitor?.lastTracked ?? now)))
     }
 
-    /// Phone calls, backgrounding and anything else that makes the app inactive.
+    /// The pause button, phone calls, backgrounding and anything else that makes the app inactive.
     func interrupt(now: TimeInterval) {
         switch stage {
         case .playing: engine.pause(at: now)

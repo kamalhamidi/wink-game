@@ -58,14 +58,15 @@ struct KeyButtonStyle: ButtonStyle {
     }
 }
 
-/// The round X at the top of a screen.
-struct CloseButton: View {
+/// A round button at the top of a screen.
+struct RoundButton: View {
+    let icon: String
     let label: LocalizedStringKey
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "xmark")
+            Image(systemName: icon)
                 .font(.system(size: 17, weight: .heavy, design: .rounded))
                 .foregroundStyle(Color.ivory)
                 .frame(width: 44, height: 44)
@@ -73,6 +74,12 @@ struct CloseButton: View {
         }
         .accessibilityLabel(label)
     }
+}
+
+struct CloseButton: View {
+    let label: LocalizedStringKey
+    let action: () -> Void
+    var body: some View { RoundButton(icon: "xmark", label: label, action: action) }
 }
 
 /// The brass rail and felt strip that the keys come out from under.
